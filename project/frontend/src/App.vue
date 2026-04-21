@@ -8,6 +8,7 @@
       <nav class="mode-tabs" aria-label="模式切换">
         <button type="button" :class="{ active: mode === 'single' }" @click="mode = 'single'">单张识别</button>
         <button type="button" :class="{ active: mode === 'batch' }" @click="mode = 'batch'">批量扫描</button>
+        <button type="button" :class="{ active: mode === 'templates' }" @click="mode = 'templates'">模板管理</button>
       </nav>
     </header>
 
@@ -39,6 +40,15 @@
               <span class="suffix">分</span>
             </div>
           </div>
+        </section>
+
+        <section v-if="mode !== 'templates'" class="panel">
+          <label class="field-label" for="template-select">答题卡模板</label>
+          <select id="template-select" v-model="selectedTemplateId" class="input-select">
+            <option v-for="t in templates" :key="t.id" :value="t.id">
+              {{ t.name }}（{{ t.questionCount }}题）
+            </option>
+          </select>
         </section>
 
         <section v-if="mode === 'single'" class="panel action-panel">
@@ -94,7 +104,42 @@
       </aside>
 
       <main class="content">
-        <template v-if="mode === 'single'">
+        <template v-if="mode === 'templates'">
+          <div class="template-list" v-if="templates.length">
+            <h2 class="content-title">已有模板</h2>
+            <div class="table-scroll" style="margin-bottom:24px">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>模板名称</th>
+                    <th>题数</th>
+                    <th>选项</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="t in templates" :key="t.id">
+                    <td class="name-cell">{{ t.name }}</td>
+                    <td>{{ t.questionCount }}</td>
+                    <td>{{ (t.options || []).join(', ') }}</td>
+                    <td>
+                      <button
+                        v-if="t.id !== 'default_20q'"
+                        type="button"
+                        class="btn-del"
+                        @click="onDeleteTemplate(t.id)"
+                      >删除</button>
+                      <span v-else class="tag muted">内置</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <TemplateEditor @saved="loadTemplates" />
+        </template>
+
+        <template v-else-if="mode === 'single'">
           <div v-if="singleError" class="alert alert-error">{{ singleError }}</div>
           <div v-if="singlePreview" class="preview-wrap">
             <span class="content-label">预览</span>
@@ -239,9 +284,10 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
-import { recognizeCard } from './api.js'
+import { recognizeCard, listTemplates, deleteTemplate } from './api.js'
 import { computeScore } from './score.js'
 import { studentNameFromFile, isImageFile } from './fileutil.js'
+import TemplateEditor from './TemplateEditor.vue'
 
 const LS_KEY = 'omr_answer_key'
 const LS_POINTS = 'omr_points_per_question'
@@ -269,7 +315,19 @@ const batchRecords = ref([])
 
 const detailRecord = ref(null)
 
-const singleScore = computed(() => computeScore(singleResults.value, answerKey.value, pointsPerQuestion.value))
+const templates = ref([])
+const selectedTemplateId = ref('default_20q')
+
+const currentTemplate = computed(() =>
+  templates.value.find(t => t.id === selectedTemplateId.value)
+)
+const currentQuestionCount = computed(() =>
+  currentTemplate.value?.questionCount || 20
+)
+
+const singleScore = computed(() =>
+  computeScore(singleResults.value, answerKey.value, pointsPerQuestion.value, currentQuestionCount.value)
+)
 
 const batchFileCount = computed(() => batchFiles.value.length)
 
@@ -314,7 +372,27 @@ onMounted(() => {
   } catch {
     /* ignore */
   }
+  loadTemplates()
 })
+
+async function loadTemplates() {
+  try {
+    const res = await listTemplates()
+    templates.value = res.data
+  } catch {
+    /* ignore */
+  }
+}
+
+async function onDeleteTemplate(id) {
+  try {
+    await deleteTemplate(id)
+    if (selectedTemplateId.value === id) selectedTemplateId.value = 'default_20q'
+    await loadTemplates()
+  } catch {
+    /* ignore */
+  }
+}
 
 watch([answerKey, pointsPerQuestion], () => {
   try {
@@ -342,7 +420,7 @@ async function runSingle() {
   singleError.value = ''
   singleResults.value = null
   try {
-    const res = await recognizeCard(singleFile.value)
+    const res = await recognizeCard(singleFile.value, selectedTemplateId.value)
     singleResults.value = res.data.results
   } catch (err) {
     const msg = err.response?.data?.error || err.message
@@ -381,9 +459,9 @@ async function runBatch() {
     const file = list[i]
     const name = studentNameFromFile(file)
     try {
-      const res = await recognizeCard(file)
+      const res = await recognizeCard(file, selectedTemplateId.value)
       const results = res.data.results
-      const scoreInfo = computeScore(results, answerKey.value, pointsPerQuestion.value)
+      const scoreInfo = computeScore(results, answerKey.value, pointsPerQuestion.value, currentQuestionCount.value)
       batchRecords.value.push({
         name,
         success: true,
@@ -610,6 +688,38 @@ function closeDetail() {
 .input-num:focus {
   outline: none;
   border-color: rgba(94, 234, 212, 0.45);
+}
+
+.input-select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.input-select:focus {
+  outline: none;
+  border-color: rgba(94, 234, 212, 0.45);
+}
+
+.btn-del {
+  padding: 4px 12px;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 6px;
+  background: rgba(248, 113, 113, 0.1);
+  color: #f87171;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.btn-del:hover {
+  background: rgba(248, 113, 113, 0.2);
 }
 
 .suffix {

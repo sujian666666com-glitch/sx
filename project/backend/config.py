@@ -1,4 +1,4 @@
-"""答题卡模板配置：固定版式参数"""
+"""答题卡模板配置：固定版式参数（默认模板）"""
 
 # 透视校正后的标准尺寸
 WARPED_WIDTH = 700
@@ -34,3 +34,19 @@ for q in range(1, 11):
 for q in range(11, 21):
     cy = START_Y + (q - 11) * ROW_GAP
     QUESTION_REGIONS[q] = [(x - half, cy - half, ROI_SIZE, ROI_SIZE) for x in COL2_X]
+
+
+def get_default_template_dict() -> dict:
+    """将内置硬编码参数转为模板 dict，用于初始化默认模板文件"""
+    regions = {str(k): [list(b) for b in v] for k, v in QUESTION_REGIONS.items()}
+    return {
+        "name": "默认20题",
+        "id": "default_20q",
+        "warpedWidth": WARPED_WIDTH,
+        "warpedHeight": WARPED_HEIGHT,
+        "roiSize": ROI_SIZE,
+        "threshold": THRESHOLD,
+        "options": OPTIONS,
+        "questionCount": len(QUESTION_REGIONS),
+        "regions": regions,
+    }

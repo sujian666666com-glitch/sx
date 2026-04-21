@@ -2,35 +2,32 @@
 
 import cv2
 import numpy as np
-from config import (
-    WARPED_WIDTH, WARPED_HEIGHT,
-    QUESTION_REGIONS, THRESHOLD, OPTIONS,
-)
 
 
 def order_points(pts: np.ndarray) -> np.ndarray:
     """将四个顶点排序为 [左上, 右上, 右下, 左下]"""
     rect = np.zeros((4, 2), dtype="float32")
     s = pts.sum(axis=1)
-    rect[0] = pts[np.argmin(s)]  # 左上
-    rect[2] = pts[np.argmax(s)]  # 右下
+    rect[0] = pts[np.argmin(s)]
+    rect[2] = pts[np.argmax(s)]
     d = np.diff(pts, axis=1)
-    rect[1] = pts[np.argmin(d)]  # 右上
-    rect[3] = pts[np.argmax(d)]  # 左下
+    rect[1] = pts[np.argmin(d)]
+    rect[3] = pts[np.argmax(d)]
     return rect
 
 
-def four_point_transform(image: np.ndarray, pts: np.ndarray) -> np.ndarray:
-    """四点透视变换，输出固定尺寸 WARPED_WIDTH x WARPED_HEIGHT"""
+def four_point_transform(image: np.ndarray, pts: np.ndarray,
+                         width: int, height: int) -> np.ndarray:
+    """四点透视变换，输出指定尺寸"""
     rect = order_points(pts)
     dst = np.array([
         [0, 0],
-        [WARPED_WIDTH - 1, 0],
-        [WARPED_WIDTH - 1, WARPED_HEIGHT - 1],
-        [0, WARPED_HEIGHT - 1],
+        [width - 1, 0],
+        [width - 1, height - 1],
+        [0, height - 1],
     ], dtype="float32")
     M = cv2.getPerspectiveTransform(rect, dst)
-    warped = cv2.warpPerspective(image, M, (WARPED_WIDTH, WARPED_HEIGHT))
+    warped = cv2.warpPerspective(image, M, (width, height))
     return warped
 
 
@@ -54,36 +51,49 @@ def preprocess(image: np.ndarray):
     return gray, edged
 
 
-def recognize(image: np.ndarray) -> dict:
+def recognize(image: np.ndarray, template: dict | None = None) -> dict:
     """
     完整识别流程：
     1. 预处理 → 2. 定位答题卡 → 3. 透视校正 → 4. 二值化 → 5. 逐题识别
-    返回 {"results": {...}, "error": None} 或 {"results": None, "error": "..."}
+    template 为 None 时回退到 config.py 中的默认模板参数
     """
+    if template is None:
+        from config import (WARPED_WIDTH, WARPED_HEIGHT, QUESTION_REGIONS,
+                            THRESHOLD, OPTIONS)
+        w, h = WARPED_WIDTH, WARPED_HEIGHT
+        regions = QUESTION_REGIONS
+        threshold = THRESHOLD
+        options = OPTIONS
+    else:
+        w = template["warpedWidth"]
+        h = template["warpedHeight"]
+        regions = {int(k): v for k, v in template["regions"].items()}
+        threshold = template["threshold"]
+        options = template["options"]
+
     gray, edged = preprocess(image)
 
     paper = find_paper_contour(edged)
     if paper is None:
         return {"results": None, "error": "未定位到答题卡轮廓"}
 
-    warped = four_point_transform(gray, paper)
+    warped = four_point_transform(gray, paper, w, h)
 
-    # Otsu 二值化（反转：涂黑区域为白色 255）
     thresh = cv2.threshold(warped, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1]
 
     results: dict[str, str] = {}
-    for qid, boxes in QUESTION_REGIONS.items():
+    for qid, boxes in regions.items():
         scores = []
-        for (x, y, w, h) in boxes:
-            roi = thresh[y:y + h, x:x + w]
+        for (x, y, bw, bh) in boxes:
+            roi = thresh[y:y + bh, x:x + bw]
             white_pixels = np.sum(roi > 0)
-            ratio = white_pixels / (w * h)
+            ratio = white_pixels / (bw * bh)
             scores.append(ratio)
 
         max_idx = int(np.argmax(scores))
-        if scores[max_idx] < THRESHOLD:
+        if scores[max_idx] < threshold:
             results[str(qid)] = "X"
         else:
-            results[str(qid)] = OPTIONS[max_idx]
+            results[str(qid)] = options[max_idx]
 
     return {"results": results, "error": None}
