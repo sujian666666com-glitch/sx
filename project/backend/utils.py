@@ -73,9 +73,12 @@ def recognize(image: np.ndarray, template: dict | None = None) -> dict:
 
     gray, edged = preprocess(image)
 
-    paper = find_paper_contour(edged)
-    if paper is None:
-        return {"results": None, "error": "未定位到答题卡轮廓"}
+    if template is not None and template.get("paperPoints"):
+        paper = np.array(template["paperPoints"], dtype="float32")
+    else:
+        paper = find_paper_contour(edged)
+        if paper is None:
+            return {"results": None, "error": "未定位到答题卡轮廓"}
 
     warped = four_point_transform(gray, paper, w, h)
 
