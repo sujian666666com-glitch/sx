@@ -1,0 +1,43 @@
+graph TB
+    subgraph 前端展示层
+        FE[Vue 3 + Vite]
+        FE --> FE1[单卡识别页面]
+        FE --> FE2[批量扫描页面]
+        FE --> FE3[模板编辑器页面]
+    end
+
+    subgraph 接口通信层
+        API[RESTful API<br/>Axios HTTP请求]
+    end
+
+    subgraph 后端服务层
+        BE[Python + FastAPI]
+        BE --> BE1[模板管理模块]
+        BE --> BE2[图像处理模块]
+        BE --> BE3[识别评分模块]
+    end
+
+    subgraph 图像处理层
+        CV[OpenCV]
+        CV --> CV1[图像预处理]
+        CV --> CV2[边缘检测与轮廓提取]
+        CV --> CV3[透视变换矫正]
+        CV --> CV4[二值化与ROI提取]
+    end
+
+    subgraph 数据存储层
+        DS[文件系统存储]
+        DS --> DS1[模板配置 JSON]
+        DS --> DS2[答题卡图片]
+        DS --> DS3[识别结果数据]
+    end
+
+    FE --> API
+    API --> BE
+    BE --> CV
+    BE --> DS
+
+    style FE fill:#e3f2fd,stroke:#1565c0
+    style BE fill:#fff3e0,stroke:#e65100
+    style CV fill:#e8f5e9,stroke:#2e7d32
+    style DS fill:#fce4ec,stroke:#c62828

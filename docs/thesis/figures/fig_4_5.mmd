@@ -1,0 +1,17 @@
+graph TD
+    A[输入矫正后图像] --> B[灰度转换]
+    B --> C[计算整幅图像灰度均值 mean]
+    C --> D{mean < 127?<br/>图像整体偏暗}
+    D -->|是| E[计算亮度补偿系数<br/>alpha = 127 / mean]
+    E --> F[线性亮度调整<br/>pixel = pixel × alpha]
+    F --> G[截断至0-255范围]
+    D -->|否| H{mean > 200?<br/>图像整体偏亮}
+    H -->|是| I[计算亮度降低系数<br/>alpha = 200 / mean]
+    I --> J[线性亮度调整<br/>pixel = pixel × alpha]
+    J --> G
+    H -->|否| K[亮度正常<br/>跳过光照调整]
+    G --> L[输出光照均衡后图像]
+    K --> L
+
+    style A fill:#ffcccc,stroke:#cc0000
+    style L fill:#ccffcc,stroke:#00cc00

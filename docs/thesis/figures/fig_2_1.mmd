@@ -1,0 +1,24 @@
+graph LR
+    A[OpenCV] --> B[核心模块 Core]
+    A --> C[图像处理模块 ImgProc]
+    A --> D[图像输入输出模块 ImgCodecs]
+    A --> E[高层GUI模块 HighGUI]
+    A --> F[视频分析模块 Video]
+    A --> G[特征检测模块 Features2D]
+
+    B --> B1[矩阵运算 Mat]
+    B --> B2[基本数据结构]
+    B --> B3[绘图功能]
+
+    C --> C1[图像滤波]
+    C --> C2[几何变换]
+    C --> C3[色彩空间转换]
+    C --> C4[边缘检测]
+    C --> C5[形态学操作]
+    C --> C6[阈值处理]
+
+    D --> D1[图像读取 imread]
+    D --> D2[图像写入 imwrite]
+
+    E --> E1[窗口管理]
+    E --> E2[鼠标事件]

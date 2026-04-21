@@ -1,0 +1,19 @@
+graph TD
+    A[输入原始答题卡图像] --> B[灰度转换 cvtColor]
+    B --> C[高斯模糊去噪 GaussianBlur]
+    C --> D[Canny边缘检测]
+    D --> E[轮廓查找 findContours]
+    E --> F{是否存在<br/>面积最大的四边形轮廓?}
+    F -->|否| G[返回错误提示<br/>未检测到答题卡]
+    F -->|是| H[多边形逼近 approxPolyDP]
+    H --> I{逼近结果<br/>是否为四边形?}
+    I -->|否| G
+    I -->|是| J[排序四个角点<br/>左上-右上-右下-左下]
+    J --> K[计算目标矩形宽高]
+    K --> L[计算透视变换矩阵<br/>getPerspectiveTransform]
+    L --> M[执行透视变换<br/>warpPerspective]
+    M --> N[输出矫正后图像]
+
+    style A fill:#ffcccc,stroke:#cc0000
+    style N fill:#ccffcc,stroke:#00cc00
+    style G fill:#ffdddd,stroke:#cc0000

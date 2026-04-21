@@ -1,0 +1,27 @@
+graph LR
+    User((用户))
+
+    subgraph 答题卡识别系统
+        U1[单卡识别]
+        U2[批量扫描]
+        U3[模板管理]
+        U4[可视化模板编辑]
+        U5[识别结果查看]
+        U6[评分结果导出]
+        U7[答题卡图片上传]
+    end
+
+    User --> U1
+    User --> U2
+    User --> U3
+    User --> U4
+    User --> U5
+    User --> U6
+    User --> U7
+
+    U1 --> U5
+    U2 --> U5
+    U5 --> U6
+    U3 --> U4
+
+    style User fill:#ffe0b2,stroke:#e65100

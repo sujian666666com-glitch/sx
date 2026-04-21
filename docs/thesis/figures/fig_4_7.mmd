@@ -1,0 +1,13 @@
+graph TD
+    A[输入光照均衡后图像] --> B[选择高斯滤波器<br/>5×5核]
+    B --> C[执行高斯模糊<br/>GaussianBlur]
+    C --> D{噪声是否有效抑制?}
+    D -->|是| E[输出去噪后图像]
+    D -->|否| F[调整滤波核大小<br/>或增加迭代次数]
+    F --> C
+
+    C --> C1[保留边缘信息]
+    C --> C2[平滑均匀区域噪声]
+
+    style A fill:#ffcccc,stroke:#cc0000
+    style E fill:#ccffcc,stroke:#00cc00

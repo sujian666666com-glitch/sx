@@ -1,0 +1,13 @@
+graph TD
+    A[原始倾斜图像] --> B[检测四个角点]
+    B --> C[确定角点顺序<br/>左上-右上-右下-左下]
+    C --> D[计算目标矩形尺寸<br/>width = max上边,下边<br/>height = max左边,右边]
+    D --> E[构建源点矩阵 src]
+    E --> F[构建目标点矩阵 dst]
+    F --> G[计算透视变换矩阵 M<br/>getPerspectiveTransform]
+    G --> H[执行透视变换<br/>warpPerspective]
+    H --> I[矫正后正视图]
+
+    style A fill:#ffcccc,stroke:#cc0000
+    style I fill:#ccffcc,stroke:#00cc00
+    style G fill:#ccccff,stroke:#0000cc
