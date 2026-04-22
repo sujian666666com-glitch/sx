@@ -74,7 +74,7 @@
           </button>
         </section>
 
-        <section v-else class="panel action-panel">
+        <section v-else-if="mode === 'batch'" class="panel action-panel">
           <h2 class="panel-title">批量扫描</h2>
           <p class="hint">选择<strong>文件夹</strong>（内含 jpg/png 等）。将按文件名（去扩展名）作为学生姓名并排名。</p>
           <div class="upload-row">
@@ -100,6 +100,53 @@
           >
             {{ batchRunning ? `识别中 ${batchDone}/${batchTotal}…` : '开始批量识别' }}
           </button>
+        </section>
+
+        <section v-if="mode !== 'templates' && hasExportData" class="panel export-panel">
+          <div class="panel-title-row">
+            <h2 class="panel-title">结果导出</h2>
+            <span class="tag muted">{{ mode === 'single' ? '当前识别' : '当前批量结果' }}</span>
+          </div>
+          <p class="hint">支持 Excel、CSV、PDF。可按需勾选成绩列表、答题详情、错题记录和统计报表。</p>
+          <div class="export-options">
+            <label v-for="option in exportContentOptions" :key="option.value" class="check-item">
+              <input
+                :checked="selectedExportTypes.includes(option.value)"
+                type="checkbox"
+                @change="toggleExportType(option.value)"
+              />
+              <span>{{ option.label }}</span>
+            </label>
+          </div>
+          <p class="muted small">批量模式会一次性导出当前全部识别结果；失败记录会保留在成绩列表与统计报表中。</p>
+          <div class="export-actions">
+            <button
+              type="button"
+              class="btn btn-primary"
+              :disabled="!selectedExportTypes.length || exportBusy"
+              @click="runExport('xlsx')"
+            >
+              {{ exportLoading === 'xlsx' ? '导出中…' : '导出 Excel' }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              :disabled="!selectedExportTypes.length || exportBusy"
+              @click="runExport('csv')"
+            >
+              {{ exportLoading === 'csv' ? '导出中…' : '导出 CSV' }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              :disabled="!selectedExportTypes.length || exportBusy"
+              @click="runExport('pdf')"
+            >
+              {{ exportLoading === 'pdf' ? '导出中…' : '导出 PDF' }}
+            </button>
+          </div>
+          <div v-if="exportError" class="alert alert-error export-error">{{ exportError }}</div>
+          <p v-else-if="exportSuccess" class="success-text">{{ exportSuccess }}</p>
         </section>
       </aside>
 
@@ -287,10 +334,22 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { recognizeCard, listTemplates, deleteTemplate } from './api.js'
 import { computeScore } from './score.js'
 import { studentNameFromFile, isImageFile } from './fileutil.js'
+import {
+  buildExportSections,
+  exportSectionsAsCsv,
+  exportSectionsAsExcel,
+  exportSectionsAsPdf,
+} from './exporters.js'
 import TemplateEditor from './TemplateEditor.vue'
 
 const LS_KEY = 'omr_answer_key'
 const LS_POINTS = 'omr_points_per_question'
+const exportContentOptions = [
+  { value: 'summary', label: '成绩列表' },
+  { value: 'detail', label: '答题详情' },
+  { value: 'wrong', label: '错题记录' },
+  { value: 'stats', label: '统计报表' },
+]
 
 const mode = ref('single')
 
@@ -317,6 +376,10 @@ const detailRecord = ref(null)
 
 const templates = ref([])
 const selectedTemplateId = ref('default_20q')
+const selectedExportTypes = ref(exportContentOptions.map((item) => item.value))
+const exportLoading = ref('')
+const exportError = ref('')
+const exportSuccess = ref('')
 
 const currentTemplate = computed(() =>
   templates.value.find(t => t.id === selectedTemplateId.value)
@@ -335,6 +398,14 @@ const batchProgressPct = computed(() => {
   if (!batchTotal.value) return 0
   return Math.round((batchDone.value / batchTotal.value) * 100)
 })
+
+const hasExportData = computed(() => {
+  if (mode.value === 'single') return Boolean(singleResults.value)
+  if (mode.value === 'batch') return batchRecords.value.length > 0
+  return false
+})
+
+const exportBusy = computed(() => Boolean(exportLoading.value))
 
 const rankedList = computed(() => {
   const ok = batchRecords.value.filter((r) => r.success)
@@ -358,6 +429,18 @@ const rankedList = computed(() => {
     })
   })
   return out
+})
+
+const exportSections = computed(() => {
+  if (!hasExportData.value || !selectedExportTypes.value.length) return []
+  return buildExportSections({
+    mode: mode.value,
+    selectedContentTypes: selectedExportTypes.value,
+    singleFileName: singleFileName.value,
+    singleScore: singleScore.value,
+    rankedList: rankedList.value,
+    batchFiles: batchFiles.value,
+  })
 })
 
 onMounted(() => {
@@ -412,6 +495,8 @@ function onSingleFile(e) {
   singlePreview.value = URL.createObjectURL(file)
   singleResults.value = null
   singleError.value = ''
+  exportError.value = ''
+  exportSuccess.value = ''
 }
 
 async function runSingle() {
@@ -436,6 +521,8 @@ function onBatchFolder(e) {
   batchFolderLabel.value = list.length ? `共 ${list.length} 个文件` : ''
   batchRecords.value = []
   batchError.value = ''
+  exportError.value = ''
+  exportSuccess.value = ''
   const first = list[0]
   if (first?.webkitRelativePath) {
     const parts = first.webkitRelativePath.split(/[/\\]/)
@@ -491,6 +578,51 @@ async function runBatch() {
   }
 
   batchRunning.value = false
+}
+
+function toggleExportType(value) {
+  if (selectedExportTypes.value.includes(value)) {
+    selectedExportTypes.value = selectedExportTypes.value.filter((item) => item !== value)
+    return
+  }
+  selectedExportTypes.value = [...selectedExportTypes.value, value]
+}
+
+function buildExportFilename(ext) {
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')
+  const prefix = mode.value === 'single'
+    ? `单张识别结果_${singleFileName.value ? singleFileName.value.replace(/\.[^.]+$/, '') : '当前结果'}`
+    : `批量识别结果_${batchFolderLabel.value ? batchFolderLabel.value.replace(/[^\w\u4e00-\u9fa5-]+/g, '_') : '当前批次'}`
+  return `${prefix}_${stamp}.${ext}`
+}
+
+async function runExport(format) {
+  if (!selectedExportTypes.value.length) {
+    exportError.value = '请至少选择一种导出内容'
+    return
+  }
+  if (!exportSections.value.length) {
+    exportError.value = '当前没有可导出的结果'
+    return
+  }
+
+  exportLoading.value = format
+  exportError.value = ''
+  exportSuccess.value = ''
+  try {
+    if (format === 'xlsx') {
+      exportSectionsAsExcel(exportSections.value, buildExportFilename('xlsx'))
+    } else if (format === 'csv') {
+      exportSectionsAsCsv(exportSections.value, buildExportFilename('csv'))
+    } else if (format === 'pdf') {
+      await exportSectionsAsPdf(exportSections.value, buildExportFilename('pdf'))
+    }
+    exportSuccess.value = '已开始下载，请检查浏览器下载列表或默认下载目录'
+  } catch (err) {
+    exportError.value = '导出失败：' + (err?.message || String(err))
+  } finally {
+    exportLoading.value = ''
+  }
 }
 
 function openDetail(row) {
@@ -617,6 +749,59 @@ function closeDetail() {
   padding: 20px 28px 32px;
   overflow: auto;
   min-width: 0;
+}
+
+.panel-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.export-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.export-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+  cursor: pointer;
+}
+
+.check-item input {
+  accent-color: var(--accent);
+}
+
+.export-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.export-actions .btn {
+  justify-content: center;
+}
+
+.export-error {
+  margin-bottom: 0;
+}
+
+.success-text {
+  color: var(--success);
+  font-size: 12px;
 }
 
 .panel {
@@ -1093,6 +1278,11 @@ function closeDetail() {
   .sidebar {
     border-right: none;
     border-bottom: 1px solid var(--border);
+  }
+
+  .export-options,
+  .export-actions {
+    grid-template-columns: 1fr;
   }
 }
 </style>
